@@ -14,11 +14,27 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions: {}
+
 jobs:
+
+  lockfile:
+    name: "🔒 Verify actions lockfile"
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # verify/vX.Y.Z runs gh-actions-lock vX.Y.Z, so Dependabot bumps the CLI too
+      - uses: github/gh-actions-lock@verify/v0.5.1
 
   test:
     name: "🐍 ${{ matrix.python-version }} • ${{ matrix.runs-on }}"
     runs-on: ${{ matrix.runs-on }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -33,7 +49,9 @@ jobs:
             python-version: "3.11"
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.3.3
@@ -79,7 +97,7 @@ jobs:
           python -m pytest -r sa --mpl --mpl-results-path=pytest_results -n 4 --benchmark-disable
 
       - name: Upload pytest test results
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: pytest_results-${{ matrix.python-version }}-${{ matrix.runs-on }}

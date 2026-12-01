@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+
+permissions: {}
+
 jobs:
   sync-branch:
     runs-on: ubuntu-latest
@@ -11,10 +14,13 @@ jobs:
       contents: write
     steps:
       - name: Checkout main
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
+        with:
+          # github-push-action authenticates with its own github_token input
+          persist-credentials: false
 
       - name: Push updates to master
-        uses: ad-m/github-push-action@master
+        uses: ad-m/github-push-action@v1.3.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           repository: scikit-hep/mplhep

@@ -26,10 +26,9 @@ on:
     tags:
       - 'v*'
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
-# Publishing happens in pages-publish.yml; this workflow only writes to mplhep_docs.
-permissions:
-  contents: write
+# Publishing happens in pages-publish.yml; this workflow only writes to mplhep_docs,
+# through the DOCS_DEPLOY_KEY below, so GITHUB_TOKEN only needs to read this repository.
+permissions: {}
 
 # Serialise doc builds so concurrent mike runs cannot race each other pushing to
 # mplhep_docs. Deliberately a different group from pages-publish.yml, which would
@@ -42,12 +41,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Configure Git
         run: |
@@ -90,7 +90,9 @@ jobs:
           activate-environment: true
           version: "latest"
           python-version: "3.11"
-          enable-cache: true
+          # No cache: this workflow publishes the docs, so it must not restore a cache
+          # that another (e.g. pull_request) run could have written.
+          enable-cache: false
 
       - name: Install core fonts
         run: |
