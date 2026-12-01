@@ -7,7 +7,7 @@ Usage: ./dev [command] [options] or ./dev for interactive mode
 from __future__ import annotations
 
 import argparse
-import datetime
+import datetime as dt
 import importlib.util
 import json
 import os
@@ -546,7 +546,7 @@ class DevScript:
             self._print_success(f"Will save benchmark results as: {baseline_name}")
         else:
             # Auto-generate baseline name with timestamp
-            timestamp = datetime.datetime.now(tz=datetime.UTC).strftime("%Y%m%d_%H%M%S")
+            timestamp = dt.datetime.now(tz=dt.UTC).strftime("%Y%m%d_%H%M%S")
             baseline_name = f"run_{timestamp}"
             cmd.append(f"--benchmark-save={baseline_name}")
             self._print_success(f"Will save benchmark results as: {baseline_name}")
@@ -898,14 +898,14 @@ Examples:
                     item.is_dir()
                     and not item.name.startswith(".")
                     and item.name != "__pycache__"
-                ):
                     # Check if directory contains test files
-                    if any(
+                    and any(
                         f.name.startswith("test_") and f.suffix == ".py"
                         for f in item.iterdir()
                         if f.is_file()
-                    ):
-                        test_modules.append(item.name)
+                    )
+                ):
+                    test_modules.append(item.name)
 
         # Also look for test files in src directory structure
         src_dir = self.project_root / "src"
