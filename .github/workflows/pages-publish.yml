@@ -9,17 +9,17 @@ name: Publish Documentation
 # started the upstream run. Routing every publish through here means tags and merges
 # publish by the same path, and no part of the workflow needs to know which refs can
 # serve.
+#
+# workflow_run is safe here: nothing from the upstream run is checked out, downloaded
+# or executed. Only its conclusion is read, and the site comes from mplhep_docs.
 on:
-  workflow_run:
+  workflow_run:  # zizmor: ignore[dangerous-triggers]
     workflows: ["Deploy Documentation"]
     types: [completed]
   # Manual republish, e.g. after editing scikit-hep/mplhep_docs directly.
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
 concurrency:
   group: "pages"
@@ -30,6 +30,8 @@ jobs:
     # Never publish on top of a failed build: mplhep_docs may be half-updated.
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       # mplhep_docs is public, so this is an anonymous read. The deploy key lives in
       # ci-pages.yml, which is the only workflow that needs to *write* there.
@@ -43,7 +45,7 @@ jobs:
           echo "$(find _gh-pages -type f | wc -l) files, $(du -sh _gh-pages | cut -f1)."
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: _gh-pages
 
@@ -59,4 +61,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v5.0.1

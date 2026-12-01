@@ -6,17 +6,23 @@ on:
   - cron:  '23 1 * * *'
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   release-candidates:
 
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, macos-15-intel, windows-latest]
         python-version: ['3.12']
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
 
     - uses: astral-sh/setup-uv@v10.3.3
       with:
@@ -24,7 +30,7 @@ jobs:
         version: "latest"
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v7
+      uses: actions/setup-python@v7.1.0
       with:
         python-version: ${{ matrix.python-version }}
 
@@ -56,7 +62,7 @@ jobs:
         pytest -r sa --mpl --mpl-results-path=pytest_results
 
     - name: Upload pytest test results
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@v7.0.2
       if: failure()
       with:
         name: pytest_results-${{ github.job }}-${{ matrix.python-version }}-${{ matrix.os }}
@@ -66,13 +72,17 @@ jobs:
   matplotlib:
 
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       matrix:
         os: [ubuntu-latest]
         python-version: ['3.12']
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
 
     - uses: astral-sh/setup-uv@v10.3.3
       with:
@@ -80,7 +90,7 @@ jobs:
         version: "latest"
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v7
+      uses: actions/setup-python@v7.1.0
       with:
         python-version: ${{ matrix.python-version }}
 
@@ -118,7 +128,7 @@ jobs:
         pytest -r sa --mpl --mpl-results-path=pytest_results
 
     - name: Upload pytest test results
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@v7.0.2
       if: failure()
       with:
         name: pytest_results-${{ github.job }}-${{ matrix.python-version }}-${{ matrix.os }}
@@ -128,13 +138,17 @@ jobs:
   uhi:
 
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       matrix:
         os: [ubuntu-latest]
         python-version: ['3.12']
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
 
     - uses: astral-sh/setup-uv@v10.3.3
       with:
@@ -142,7 +156,7 @@ jobs:
         version: "latest"
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v7
+      uses: actions/setup-python@v7.1.0
       with:
         python-version: ${{ matrix.python-version }}
 
@@ -176,7 +190,7 @@ jobs:
         pytest -r sa --mpl --mpl-results-path=pytest_results
 
     - name: Upload pytest test results
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@v7.0.2
       if: failure()
       with:
         name: pytest_results-${{ github.job }}-${{ matrix.python-version }}-${{ matrix.os }}
@@ -186,13 +200,17 @@ jobs:
   pytest:
 
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       matrix:
         os: [ubuntu-latest]
         python-version: ['3.12']
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
 
     - uses: astral-sh/setup-uv@v10.3.3
       with:
@@ -200,7 +218,7 @@ jobs:
         version: "latest"
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v7
+      uses: actions/setup-python@v7.1.0
       with:
         python-version: ${{ matrix.python-version }}
 
@@ -234,7 +252,7 @@ jobs:
         pytest -r sa --mpl --mpl-results-path=pytest_results
 
     - name: Upload pytest test results
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@v7.0.2
       if: failure()
       with:
         name: pytest_results-${{ github.job }}-${{ matrix.python-version }}-${{ matrix.os }}
