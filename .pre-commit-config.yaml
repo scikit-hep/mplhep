@@ -51,7 +51,7 @@ repos:
     exclude: '^examples/Examples\.ipynb$|^new_docs/site/|\.ipynb$|^pixi\.lock$'
 
 - repo: https://github.com/zizmorcore/zizmor-pre-commit
-  rev: v1.32.0
+  rev: v1.33.1
   hooks:
   - id: zizmor
 
