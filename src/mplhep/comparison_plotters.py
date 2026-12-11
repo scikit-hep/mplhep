@@ -56,8 +56,8 @@ def _get_math_text(text):
 def hists(
     h1,
     h2,
-    xlabel=None,
-    ylabel=None,
+    xlabel="",
+    ylabel="",
     h1_label="h1",
     h2_label="h2",
     fig=None,
@@ -77,9 +77,9 @@ def hists(
     h2 : histogram (e.g. Hist, boost_histogram, np.histogram, TH1)
         The second histogram to compare.
     xlabel : str, optional
-        The label for the x-axis. Default is None.
+        The label for the x-axis. Default is "".
     ylabel : str, optional
-        The label for the y-axis. Default is None.
+        The label for the y-axis. Default is "".
     h1_label : str, optional
         The label for the first histogram. Default is "h1".
     h2_label : str, optional
@@ -503,8 +503,8 @@ def data_model(
     unstacked_components=None,
     unstacked_labels=None,
     unstacked_colors=None,
-    xlabel=None,
-    ylabel=None,
+    xlabel="",
+    ylabel="",
     data_label="Data",
     stacked_kwargs=None,
     unstacked_kwargs_list=None,
@@ -540,9 +540,9 @@ def data_model(
     unstacked_colors : list of str, optional
         The colors of the model unstacked components. Default is None.
     xlabel : str, optional
-        The label for the x-axis. Default is None.
+        The label for the x-axis. Default is "".
     ylabel : str, optional
-        The label for the y-axis. Default is None.
+        The label for the y-axis. Default is "".
     data_label : str, optional
         The label for the data. Default is "Data".
     stacked_kwargs : dict, optional
@@ -725,7 +725,7 @@ def data_model(
 
     with contextlib.suppress(Exception):
         ylabel_fontsize = set_fitting_ylabel_fontsize(ax_main)
-        ax_comparison.get_yaxis().get_label().set_size(ylabel_fontsize)
+        ax_comparison.get_yaxis().get_label().set_fontsize(ylabel_fontsize)
 
     fig.align_ylabels()
 

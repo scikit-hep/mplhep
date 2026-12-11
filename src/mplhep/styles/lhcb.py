@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+from typing import Any
 
 import matplotlib as mpl
 from cycler import cycler
@@ -131,7 +132,7 @@ colors2 = [
     "#BFD1D4",
 ]
 
-LHCb2 = {
+LHCb2: dict[str, Any] = {
     # Plot properties
     "axes.labelsize": 32,
     "axes.linewidth": 2,

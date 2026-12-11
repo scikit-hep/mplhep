@@ -10,10 +10,11 @@ import os
 import re
 from typing import TYPE_CHECKING, Any
 
-import matplotlib as mpl
 import matplotlib.pyplot as plt
 import matplotlib.text as mtext
 from matplotlib import rcParams
+from matplotlib.font_manager import FontProperties
+from matplotlib.ticker import ScalarFormatter
 
 from ._deprecate import deprecate_parameter
 
@@ -84,22 +85,22 @@ def _descent_from_layout(layout):
 
 class ExpLabel(mtext.Text):
     def __repr__(self):
-        return f"Experiment Label: Text({self._x}, {self._y}, {self._text!r})"
+        return f"Experiment Label: {super().__repr__()}"
 
 
 class ExpText(mtext.Text):
     def __repr__(self):
-        return f"Experiment Text: Text({self._x}, {self._y}, {self._text!r})"
+        return f"Experiment Text: {super().__repr__()}"
 
 
 class LumiText(mtext.Text):
     def __repr__(self):
-        return f"Luminosity Text: Text({self._x}, {self._y}, {self._text!r})"
+        return f"Luminosity Text: {super().__repr__()}"
 
 
 class SuppText(mtext.Text):
     def __repr__(self):
-        return f"Supplementary Text: Text({self._x}, {self._y}, {self._text!r})"
+        return f"Supplementary Text: {super().__repr__()}"
 
 
 def _calculate_dynamic_padding(ax, pad=DEFAULT_PAD_PERCENTAGE, xpad=None, ypad=None):
@@ -248,7 +249,7 @@ def _lumi_line_atlas(
 def _fontsize_to_points(fontsize: str | float) -> float:
     """Convert fontsize (string or number) to numeric points."""
     if isinstance(fontsize, str):
-        return mpl.font_manager.FontProperties(size=fontsize).get_size_in_points()
+        return FontProperties(size=fontsize).get_size_in_points()
     return float(fontsize)
 
 
@@ -480,7 +481,7 @@ def add_text(
     t = text_class(
         float(x), float(y), _text, fontsize=_font_size, transform=transform, **kwargs
     )
-    ax._add_text(t)  # type: ignore[attr-defined]
+    ax._add_text(t)  # ty: ignore[missing-attribute]
 
     if white_background:
         t.set_bbox({"facecolor": "white", "edgecolor": "white"})
@@ -530,11 +531,11 @@ def append_text(
 
     # Ensure canvas is drawn to get correct text metrics (especially important with certain styles like LHCb2)
     # Only draw if figure is stale to avoid unnecessary rendering
-    if ax.figure.stale:  # type: ignore[union-attr]
-        ax.figure.canvas.draw()  # type: ignore[union-attr]
+    if ax.figure.stale:
+        ax.figure.canvas.draw()
 
     ax_width, ax_height = _axes_size_inches(ax)
-    _layout = txt_obj._get_layout(_safe_get_renderer(ax.figure))  # type: ignore[attr-defined,union-attr]
+    _layout = txt_obj._get_layout(_safe_get_renderer(ax.figure))  # ty: ignore[missing-attribute]
     bbox = _layout[0]
     descent = _descent_from_layout(_layout)
     width, height = bbox.width, bbox.height
@@ -550,7 +551,7 @@ def append_text(
 
     # Account for horizontal alignment of the reference text
     ref_ha = txt_obj.get_horizontalalignment()
-    ref_x = txt_obj.get_position()[0]
+    ref_x, ref_y = txt_obj.get_position()
     if ref_ha == "center":
         ref_left = ref_x - text_width / 2
         ref_right = ref_x + text_width / 2
@@ -567,7 +568,6 @@ def append_text(
 
     # Get reference text properties
     va = txt_obj.get_verticalalignment()
-    ref_y = txt_obj.get_position()[1]
 
     def _validate_alignment(alignment: str) -> None:
         """Validate vertical alignment option."""
@@ -630,7 +630,7 @@ def append_text(
     _s = _apply_latex_font_commands(s, **kwargs)
 
     txt_artist = text_class(_x, _y, _s, va=va, ha=ha, transform=ax.transAxes, **kwargs)
-    ax._add_text(txt_artist)  # type: ignore[attr-defined]
+    ax._add_text(txt_artist)  # ty: ignore[missing-attribute]
     return txt_artist
 
 
@@ -730,12 +730,12 @@ def exp_text(
     # Special cases - detect scientific notation offset only if enabled
     if scilocator_adjust and loc in [0, 3]:
         _fmt = ax.get_yaxis().get_major_formatter()
-        if hasattr(_fmt, "get_useOffset") and _fmt.get_useOffset():  # type: ignore[attr-defined]
+        if isinstance(_fmt, ScalarFormatter) and _fmt.get_useOffset():
             # Requires figure.draw call, fetch only when needed
             _renderer = _safe_get_renderer(ax.figure)
-            ax.figure.draw(_renderer)  # type: ignore[union-attr]
+            ax.figure.draw(_renderer)
             _sci_box = _pixel_to_axis(
-                ax.get_yaxis().offsetText.get_window_extent(_renderer)  # type: ignore[attr-defined]
+                ax.get_yaxis().offsetText.get_window_extent(_renderer)
             )
             # Use abs() to handle cases where extent coordinates may be reversed
             _sci_offset = max(0, abs(_sci_box.width) * 1.1)
@@ -745,29 +745,29 @@ def exp_text(
         _sci_offset = 0
 
     # Create reusable parameter dictionaries
-    base_params = {"ax": ax, **kwargs}
-    exp_params = {
+    base_params: dict[str, Any] = {"ax": ax, **kwargs}
+    exp_params: dict[str, Any] = {
         "fontsize": _fontsize_exp,
         "fontweight": _weight_exp,
         "fontstyle": _italic_exp,
         "text_class": ExpLabel,
         **base_params,
     }
-    suff_params = {
+    suff_params: dict[str, Any] = {
         "fontsize": _fontsize,
         "fontweight": _weight_suff,
         "fontstyle": _italic_suff,
         "text_class": ExpText,
         **base_params,
     }
-    lumi_params = {
+    lumi_params: dict[str, Any] = {
         "fontsize": _fontsize_lumi,
         "fontweight": _weight_lumi,
         "fontstyle": _italic_lumi,
         "text_class": LumiText,
         **base_params,
     }
-    supp_params = {
+    supp_params: dict[str, Any] = {
         "fontsize": _fontsize_supp,
         "fontweight": _weight_supp,
         "fontstyle": _italic_supp,
@@ -1078,9 +1078,7 @@ def savelabels(
             return f"{name_parts[0]}{suffix}.{name_parts[1]}"
         return f"{base_fname}{suffix}"
 
-    # At this point, labels is guaranteed to be list[tuple[str, str]]
-    tuple_labels: list[tuple[str, str]] = labels  # type: ignore[assignment]
-    for label_text, suffix in tuple_labels:
+    for label_text, suffix in labels:
         label_base.set_text(f"{_sim} {label_text}".lstrip())
 
         save_name = _construct_filename(fname, suffix)

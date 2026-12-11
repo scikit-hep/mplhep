@@ -1,5 +1,6 @@
 ci:
   autoupdate_commit_msg: "chore(deps): pre-commit.ci autoupdate"
+  skip: [ty]  # needs network access, run in GitHub Actions instead
 
 repos:
 - repo: https://github.com/compilerla/conventional-pre-commit
@@ -35,13 +36,11 @@ repos:
     - id: ruff-format
       exclude: '\.ipynb$'
 
-- repo: https://github.com/pre-commit/mirrors-mypy
-  rev: v2.4.1
+- repo: https://github.com/astral-sh/ty-pre-commit
+  rev: v1.4.0
   hooks:
-  - id: mypy
-    files: src
-    additional_dependencies: ["uhi", "numpy", "matplotlib>=3.11"]
-    args: [--show-error-codes]
+  - id: ty
+    args: [--isolated, --all-groups, --python, "3.11"]  # minimum supported version
 
 - repo: https://github.com/codespell-project/codespell
   rev: "v2.4.3"

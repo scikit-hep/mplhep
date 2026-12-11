@@ -6,7 +6,11 @@ import numpy as np
 import pytest
 import uproot
 
-from mplhep import EnhancedPlottableHistogram, make_plottable_histogram
+from mplhep import (
+    EnhancedPlottableHistogram,
+    get_plottables,
+    make_plottable_histogram,
+)
 
 
 @pytest.fixture
@@ -82,3 +86,35 @@ def test_make_plottable_histogram_from_root_hist(basic_hist, data):
     h_plottable = make_plottable_histogram(h_root)
 
     assert h_plottable == basic_hist
+
+
+@pytest.mark.parametrize(
+    ("flow", "expected_values"),
+    [("underflow", [2, 0, 4, 0]), ("overflow", [0, 4, 0, 6])],
+)
+def test_make_plottable_histogram_one_sided_flow(flow, expected_values):
+    """Only the flow bin that exists is stored, with its own variance."""
+    axis = hist.axis.Regular(3, 0, 3, flow=False, **{flow: True})
+    h = hist.Hist(axis, storage=hist.storage.Weight())
+    h.fill([-1, 1.5, 5], weight=[2, 4, 6])
+    h_plottable = make_plottable_histogram(h)
+
+    expected = np.array(expected_values)
+    np.testing.assert_array_equal(h_plottable.values(flow=True), expected)
+    np.testing.assert_array_equal(h_plottable.variances(flow=True), expected**2)
+
+
+@pytest.mark.parametrize(
+    "axis",
+    [hist.axis.StrCategory(["a", "b"]), hist.axis.IntCategory([1, 2])],
+)
+def test_make_plottable_histogram_categorical_axis(axis):
+    with pytest.raises(NotImplementedError, match="Categorical axis"):
+        make_plottable_histogram(hist.Hist(axis))
+
+
+def test_get_plottables_flow_bins_without_bins():
+    """The bin edges are returned even when ``bins`` is not given."""
+    _, (flow_bins, _, _) = get_plottables(np.histogram([1, 2, 3], bins=[0, 2, 4]))
+
+    np.testing.assert_array_equal(flow_bins, [0, 2, 4])

@@ -2,6 +2,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import scipy.stats
+from matplotlib.backends.backend_pdf import FigureCanvasPdf
+from matplotlib.figure import Figure
 from matplotlib.offsetbox import AnchoredText
 from matplotlib.transforms import Bbox
 from pytest import approx
@@ -411,6 +413,16 @@ def test_xlabel_sci_adjust_skips_when_no_xlabel():
     plt.close(fig)
 
 
+def test_xlabel_sci_adjust_without_agg_renderer():
+    """``xlabel_sci_adjust`` works on a canvas without ``get_renderer``, as with the PDF backend."""
+    fig, ax = _make_sci_overlap_axes(mh.style.ATLAS)
+    FigureCanvasPdf(fig)
+    original_x = ax.xaxis.label.get_position()[0]
+    mh.xlabel_sci_adjust(ax)
+    assert ax.xaxis.label.get_position()[0] < original_x
+    plt.close(fig)
+
+
 def test_overlap_per_bbox_flags_multi_bbox():
     """Regression test for #699: when several bboxes are passed but only a
     subset actually overlap data, ``_overlap(return_per_bbox=True)`` must
@@ -616,3 +628,10 @@ def test_resizing_a_subfigure_raises(subfigure_ax):
         mh.rescale_to_axessize(subfigure_ax, 2, 2)
     with pytest.raises(TypeError, match="Cannot resize a SubFigure"):
         mh.append_axes(subfigure_ax, extend=True)
+
+
+def test_model_without_agg_renderer():
+    """``model`` works on a canvas without ``get_renderer``, as with the PDF backend."""
+    fig = Figure()
+    h = mh.make_plottable_histogram(np.histogram([1, 2]))
+    mh.model([h], fig=fig, ax=fig.subplots())

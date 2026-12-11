@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 if TYPE_CHECKING:
+    from matplotlib.axes import Axes
     from numpy.typing import ArrayLike
 else:
     ArrayLike = Any
@@ -13,7 +14,7 @@ else:
 import logging
 from collections import OrderedDict
 
-import matplotlib as mpl
+from matplotlib.ticker import ScalarFormatter
 from matplotlib.transforms import Bbox
 from mpl_toolkits.axes_grid1 import axes_size, make_axes_locatable
 
@@ -52,7 +53,7 @@ def merge_legend_handles_labels(handles, labels):
     return seen_label_handles, seen_labels
 
 
-def set_fitting_ylabel_fontsize(ax: plt.Axes) -> float:
+def set_fitting_ylabel_fontsize(ax: Axes) -> float:
     """
     Get the suitable font size for a ylabel text that fits within the plot's y-axis limits.
 
@@ -72,9 +73,7 @@ def set_fitting_ylabel_fontsize(ax: plt.Axes) -> float:
     ax.figure.canvas.draw()
 
     current_extent = (
-        ax.yaxis.get_label()
-        .get_window_extent(renderer=ax.figure.canvas.get_renderer())  # type: ignore[attr-defined]
-        .transformed(ax.transData.inverted())
+        ax.yaxis.get_label().get_window_extent().transformed(ax.transData.inverted())
     )
 
     y_alignment = plt.rcParams["yaxis.labellocation"]
@@ -88,11 +87,11 @@ def set_fitting_ylabel_fontsize(ax: plt.Axes) -> float:
             msg = "Only a y-label with a negative font size would fit on the y-axis."
             raise ValueError(msg)
 
-        ax.get_yaxis().get_label().set_size(ylabel_fontsize)  # type: ignore[attr-defined]
+        ax.get_yaxis().get_label().set_fontsize(ylabel_fontsize)
 
         current_extent = (
             ax.yaxis.get_label()
-            .get_window_extent(renderer=ax.figure.canvas.get_renderer())  # type: ignore[attr-defined]
+            .get_window_extent()
             .transformed(ax.transData.inverted())
         )
 
@@ -100,11 +99,11 @@ def set_fitting_ylabel_fontsize(ax: plt.Axes) -> float:
 
 
 def yscale_legend(
-    ax: mpl.axes.Axes | None = None,
+    ax: Axes | None = None,
     otol: float = 0,
     soft_fail: bool = False,
     N: int = 10,
-) -> mpl.axes.Axes:
+) -> Axes:
     """
     Automatically scale y-axis up to fit in legend().
 
@@ -177,11 +176,11 @@ def yscale_legend(
 
 
 def yscale_anchored_text(
-    ax: mpl.axes.Axes | None = None,
+    ax: Axes | None = None,
     otol: float = 0,
     soft_fail: bool = False,
     N: int = 3,
-) -> mpl.axes.Axes:
+) -> Axes:
     """
     Automatically scale y-axis up to fit AnchoredText
 
@@ -257,9 +256,7 @@ def yscale_anchored_text(
     return ax
 
 
-def set_ylow(
-    ax: mpl.axes.Axes | None = None, ylow: float | None = None
-) -> mpl.axes.Axes:
+def set_ylow(ax: Axes | None = None, ylow: float | None = None) -> Axes:
     """
     Set lower y limit to 0 or a specific value if not data/errors go lower.
 
@@ -295,7 +292,7 @@ def set_ylow(
     return ax
 
 
-def xlabel_sci_adjust(ax: mpl.axes.Axes | None = None) -> mpl.axes.Axes:
+def xlabel_sci_adjust(ax: Axes | None = None) -> Axes:
     """Shift the x-axis label inwards when it overlaps the sci-notation offset text.
 
     Mirrors the analogous adjustment for experiment labels (``CMS``, ``ATLAS``, ...)
@@ -322,7 +319,7 @@ def xlabel_sci_adjust(ax: mpl.axes.Axes | None = None) -> mpl.axes.Axes:
 
     xaxis = ax.get_xaxis()
     fmt = xaxis.get_major_formatter()
-    if not (hasattr(fmt, "get_useOffset") and fmt.get_useOffset()):
+    if not (isinstance(fmt, ScalarFormatter) and fmt.get_useOffset()):
         return ax
     if not ax.get_xlabel():
         return ax
@@ -331,19 +328,13 @@ def xlabel_sci_adjust(ax: mpl.axes.Axes | None = None) -> mpl.axes.Axes:
     if fig is None:
         return ax
     fig.canvas.draw()
-    canvas = fig.canvas
-    renderer = (
-        canvas.get_renderer()
-        if hasattr(canvas, "get_renderer")
-        else fig._get_renderer()  # type: ignore[attr-defined,union-attr]
-    )
 
     offset_text = xaxis.offsetText
     if not offset_text.get_text():
         return ax
 
-    offset_bbox = offset_text.get_window_extent(renderer)
-    label_bbox = xaxis.label.get_window_extent(renderer)
+    offset_bbox = offset_text.get_window_extent()
+    label_bbox = xaxis.label.get_window_extent()
 
     horiz_overlap = label_bbox.x1 > offset_bbox.x0 and offset_bbox.x1 > label_bbox.x0
     vert_overlap = label_bbox.y1 > offset_bbox.y0 and offset_bbox.y1 > label_bbox.y0
@@ -356,7 +347,7 @@ def xlabel_sci_adjust(ax: mpl.axes.Axes | None = None) -> mpl.axes.Axes:
     margin_px = 4.0
     shift_px = overlap_px + margin_px
 
-    ax_bbox = ax.get_window_extent(renderer)
+    ax_bbox = ax.get_window_extent()
     ax_width_px = ax_bbox.x1 - ax_bbox.x0
     if ax_width_px <= 0:
         return ax

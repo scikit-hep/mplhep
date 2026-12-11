@@ -30,6 +30,18 @@ jobs:
       # verify/vX.Y.Z runs gh-actions-lock vX.Y.Z, so Dependabot bumps the CLI too
       - uses: github/gh-actions-lock@verify/v0.5.1
 
+  ty:
+    name: "🔎 ty"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3
+      - run: uvx prek run ty --all-files
+
   test:
     name: "🐍 ${{ matrix.python-version }} • ${{ matrix.runs-on }}"
     runs-on: ${{ matrix.runs-on }}

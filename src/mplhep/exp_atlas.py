@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import inspect
 
-import matplotlib as mpl
+import matplotlib.pyplot as plt
 from matplotlib import rcParams
 
 import mplhep
@@ -79,7 +79,7 @@ def set_xlabel(label, ax=None, *args, **kwargs):
     ax : mpl.axes.Axes, optional
         Axes to set x label on
     """
-    ax = ax or mpl.pyplot.gca()
+    ax = ax or plt.gca()
     # update settings
     kwargs.update({"ha": "right", "va": "top", "x": 1.0})
     ax.set_xlabel(label, *args, **kwargs)
@@ -99,6 +99,6 @@ def set_ylabel(label, ax=None, *args, **kwargs):
     ax : mpl.axes.Axes, optional
         Axes to set y label on
     """
-    ax = ax or mpl.pyplot.gca()
+    ax = ax or plt.gca()
     kwargs.update({"ha": "right", "va": "bottom", "y": 1.0})
     ax.set_ylabel(label, *args, **kwargs)

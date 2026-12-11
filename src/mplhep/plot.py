@@ -8,12 +8,14 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.container import BarContainer
 
 logger = logging.getLogger(__name__)
 
 from ._utils import (
     EnhancedPlottableHistogram,
     _check_counting_histogram,
+    _get_flow_values,
     _get_plottable_protocol_bins,
     _hist_object_handler,
     _invert_collection_order,
@@ -49,6 +51,7 @@ from .utils import (
 )
 
 if TYPE_CHECKING:
+    from matplotlib.axes import Axes
     from numpy.typing import ArrayLike
 
 
@@ -92,12 +95,12 @@ def soft_update_kwargs(kwargs, mods, rc=True):
     return kwargs
 
 
-def _get_next_prop_cycle(ax: mpl.axes.Axes, kwargs: dict[str, Any]) -> dict[str, Any]:
+def _get_next_prop_cycle(ax: Axes, kwargs: dict[str, Any]) -> dict[str, Any]:
     """
     Retrieve the next set of properties from the Axes property cycler.
     Advances the cycler if defaults are needed for the given kwargs.
     """
-    lines = ax._get_lines  # type: ignore[attr-defined]
+    lines = ax._get_lines  # ty: ignore[missing-attribute]
 
     # mpl >= 3.11: the prop cycle lives on a ``_PropCycle`` helper exposing ``getdefaults(kw)``,
     # which returns the full next entry and advances the cycle when a cycled property is missing from ``kw``.
@@ -122,7 +125,7 @@ def hist(
     yerr: ArrayLike | bool | None = True,
     histtype: str = "step",
     label=None,
-    ax: mpl.axes.Axes | None = None,
+    ax: Axes | None = None,
     **kwargs,
 ):
     """
@@ -306,7 +309,7 @@ def histplot(
     edges=True,
     binticks=False,
     xoffsets=None,
-    ax: mpl.axes.Axes | None = None,
+    ax: Axes | None = None,
     flow="hint",
     blind=None,
     **kwargs,
@@ -514,7 +517,7 @@ def histplot(
                 # ``None`` labels (unlabelled hists) compare safely.
                 order = np.argsort([str(_l) for _l in _labels])  # [::-1]
             elif sort.split("_")[0] in ["y", "yield"]:
-                _yields = [np.sum(_h.values()) for _h in hists]  # type: ignore[var-annotated]
+                _yields = [np.sum(_h.values()) for _h in hists]
                 order = np.argsort(_yields)
             else:
                 msg = f"Sort type: {sort} not understood."
@@ -703,7 +706,7 @@ def histplot(
                         _b, _e if do_errors else None, _e_leg if do_errors else None
                     )
                 )
-                _artist = _b  # type: ignore[assignment]
+                _artist = _b
 
     elif histtype == "bar":
         for i in range(len(plottables)):
@@ -722,7 +725,7 @@ def histplot(
                 **{k: v for k, v in _kwargs.items() if k != "marker"},
             )
             return_artists.append(StairsArtists(_b, None, None))
-        _artist = _b  # type: ignore[assignment]
+        _artist = _b
 
     elif histtype == "fill":
         for i in range(len(plottables)):
@@ -787,12 +790,8 @@ def histplot(
 
     # Add sticky edges for autoscale
     if "bar" not in histtype:
-        # histtype excludes "bar"/"barstep" here, so _artist is StepPatch or
-        # ErrorbarContainer; both expose sticky_edges. mypy can't narrow
-        # through the string-membership check, hence the ignore.
-        listy = _artist.sticky_edges.y  # type: ignore[union-attr]
-        assert hasattr(listy, "append"), "cannot append to sticky edges"
-        listy.append(0)
+        assert not isinstance(_artist, BarContainer)
+        _artist.sticky_edges.y.append(0)
 
     if xtick_labels is None or flow == "show":
         if binticks:
@@ -978,7 +977,7 @@ def hist2dplot(
     cmin=None,
     cmax=None,
     mask=None,
-    ax: mpl.axes.Axes | None = None,
+    ax: Axes | None = None,
     flow="hint",
     binwnorm=None,
     **kwargs,
@@ -1099,7 +1098,7 @@ def hist2dplot(
         H = np.copy(h.values())
         # Sum borders
         try:
-            values_flow = h.values(flow=True)  # type: ignore[call-arg]
+            values_flow = _get_flow_values(h)
             H[0], H[-1] = (
                 H[0] + values_flow[0, 1:-1],
                 H[-1] + values_flow[-1, 1:-1],
@@ -1162,8 +1161,8 @@ def hist2dplot(
     if y_axes_label:
         ax.set_ylabel(y_axes_label)
 
-    ax.set_xlim(xbins[0], xbins[-1])  # type: ignore[arg-type]
-    ax.set_ylim(ybins[0], ybins[-1])  # type: ignore[arg-type]
+    ax.set_xlim(xbins[0], xbins[-1])
+    ax.set_ylim(ybins[0], ybins[-1])
 
     if xtick_labels is None:  # Ordered axis
         if len(ax.get_xticks()) > len(xbins) * 0.7:
@@ -1312,7 +1311,7 @@ def hist2dplot(
                         xc,
                         yc,
                         (
-                            _labels[iy, ix].round(labels_round)  # type: ignore[arg-type]
+                            _labels[iy, ix].round(labels_round)
                             if labels_round is not None
                             else _labels[iy, ix]
                         ),
@@ -1380,8 +1379,8 @@ def model(
     unstacked_components=None,
     unstacked_labels=None,
     unstacked_colors=None,
-    xlabel=None,
-    ylabel=None,
+    xlabel="",
+    ylabel="",
     stacked_kwargs=None,
     unstacked_kwargs_list=None,
     model_sum_kwargs=None,
@@ -1411,9 +1410,9 @@ def model(
     unstacked_colors : list of str, optional
         The colors of the model unstacked components. Default is None.
     xlabel : str, optional
-        The label for the x-axis. Default is None.
+        The label for the x-axis. Default is "".
     ylabel : str, optional
-        The label for the y-axis. Default is None.
+        The label for the y-axis. Default is "".
     stacked_kwargs : dict, optional
         The keyword arguments used when plotting the stacked components in plot_hist() or plot_function(), one of which is called only once. Default is None.
     unstacked_kwargs_list : list of dict, optional
@@ -1461,7 +1460,7 @@ def model(
     # Create copies of the kwargs arguments passed as lists/dicts to avoid modifying them
     stacked_kwargs = stacked_kwargs.copy()
     unstacked_kwargs_list = unstacked_kwargs_list.copy()
-    model_sum_kwargs = model_sum_kwargs.copy()
+    model_sum_kwargs: dict[str, Any] = model_sum_kwargs.copy()
 
     components = stacked_components + unstacked_components
 

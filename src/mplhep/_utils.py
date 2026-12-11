@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from uhi.numpy_plottable import (
     Kind,
+    NumPyPlottableAxis,
     NumPyPlottableHistogram,
     ensure_plottable_histogram,
 )
@@ -21,8 +22,9 @@ import logging
 import warnings
 
 import matplotlib as mpl
-import matplotlib.pyplot as plt
 from matplotlib import markers
+from matplotlib.collections import PathCollection
+from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
 from matplotlib.offsetbox import AnchoredText
 from matplotlib.patches import Patch, Rectangle
@@ -40,18 +42,28 @@ def _get_plottable_protocol_bins(
     out: np.ndarray = np.arange(len(axis) + 1).astype(float)
     if isinstance(axis[0], tuple):  # Regular axis
         out[0] = axis[0][0]
-        out[1:] = [axis[i][1] for i in range(len(axis))]  # type: ignore[index]
+        out[1:] = [axis[i][1] for i in range(len(axis))]  # ty: ignore[not-subscriptable]
         labels = None
     else:  # Categorical axis
         labels = np.array([axis[i] for i in range(len(axis))])
     return out, labels
 
 
+def _get_flow_values(hist: Any) -> np.ndarray:
+    """Values with flow bins. ``flow`` is optional in the uhi protocol, so not typed there."""
+    return hist.values(flow=True)
+
+
+def _get_flow_variances(hist: Any) -> np.ndarray:
+    """Variances with flow bins, for a histogram that has variances."""
+    return hist.variances(flow=True)
+
+
 def _hist_object_handler(
     hist_like: (
         ArrayLike | PlottableHistogram | tuple[ArrayLike | None, ...] | list[ArrayLike]
     ),
-    *bins: Sequence[float | None],
+    *bins: Sequence[float] | np.ndarray | None,
 ) -> PlottableHistogram:
     if not bins or all(b is None for b in bins):
         if isinstance(hist_like, list):
@@ -80,16 +92,13 @@ def _hist_object_handler(
 
 def _process_histogram_parts_iter(
     hists: Iterable[ArrayLike] | Iterable[PlottableHistogram],
-    *bins: Sequence[float | None],
+    *bins: Sequence[float] | np.ndarray | None,
 ) -> Iterable[PlottableHistogram]:
-    original_bins: tuple[Sequence[float], ...] = bins  # type: ignore[assignment]
+    original_bins: tuple[Any, ...] = bins
 
     for hist_like in hists:
         h = _hist_object_handler(hist_like, *bins)
-        current_bins: tuple[Sequence[float], ...] = tuple(
-            _get_plottable_protocol_bins(a)[0]  # type: ignore[misc]
-            for a in h.axes  # type: ignore[misc]
-        )
+        current_bins = tuple(_get_plottable_protocol_bins(a)[0] for a in h.axes)
         if any(b is None for b in original_bins):
             original_bins = current_bins
         if len(current_bins) != len(original_bins):
@@ -161,7 +170,7 @@ def _isLight(rgb):
 
 def _process_histogram_parts(
     H: ArrayLike | PlottableHistogram | Iterable[ArrayLike] | list[PlottableHistogram],
-    *bins: Sequence[float | None],
+    *bins: Sequence[float] | np.ndarray | None,
 ):
     """
     Parameters
@@ -188,7 +197,7 @@ def _process_histogram_parts(
     # Try to understand input
     if (isinstance(H, (list, np.ndarray))) and not isinstance(H[0], (Real)):
         return _process_histogram_parts_iter(H, *bins)
-    return _process_histogram_parts_iter((H,), *bins)  # type: ignore[arg-type]
+    return _process_histogram_parts_iter((H,), *bins)
 
 
 def _get_plottables(
@@ -257,10 +266,10 @@ def _get_plottables(
         Flow bin information for handling underflow and overflow values.
     """
     plottables = []
-    flow_bins = np.copy(bins)
 
     hists = list(_process_histogram_parts(H, bins))
     final_bins, _ = _get_plottable_protocol_bins(hists[0].axes[0])
+    flow_bins = np.copy(final_bins)
 
     if xoffsets is True:
         widths = np.diff(final_bins)
@@ -430,7 +439,6 @@ def _yerr_plottables(plottables, bins, yerr=None):
     else:
         _yerr = None
     if _yerr is not None:
-        assert isinstance(_yerr, np.ndarray)
         if _yerr.ndim == 3:
             # Already correct format
             pass
@@ -455,7 +463,6 @@ def _yerr_plottables(plottables, bins, yerr=None):
             msg = "yerr format is not understood"
             raise ValueError(msg)
 
-        assert _yerr is not None
         for yrs, _plottable in zip(_yerr, plottables, strict=True):
             _plottable.fixed_errors(*yrs)
 
@@ -571,11 +578,8 @@ def _make_plottable_histogram(hist_like, **kwargs):
 
     axis = hist_obj.axes[0]
 
-    edges = np.arange(len(axis) + 1).astype(float)
-    if isinstance(axis[0], tuple):  # Regular axis
-        edges[0] = axis[0][0]
-        edges[1:] = [axis[i][1] for i in range(len(axis))]
-    else:  # Categorical axis
+    edges, labels = _get_plottable_protocol_bins(axis)
+    if labels is not None:  # Categorical axis
         msg = "Categorical axis is not supported yet."
         raise NotImplementedError(msg)
 
@@ -592,23 +596,23 @@ def _make_plottable_histogram(hist_like, **kwargs):
         and hasattr(traits, "overflow")
     ):
         if traits.underflow:
-            underflow = hist_obj.values(flow=True)[0]
+            underflow = _get_flow_values(hist_obj)[0]
             if has_variances:
-                underflow_var = hist_obj.variances(flow=True)[0]
+                underflow_var = _get_flow_variances(hist_obj)[0]
         if traits.overflow:
-            overflow = hist_obj.values(flow=True)[-1]
+            overflow = _get_flow_values(hist_obj)[-1]
             if has_variances:
-                overflow_var = hist_obj.variances(flow=True)[-1]
+                overflow_var = _get_flow_variances(hist_obj)[-1]
     # Fallback: check if values(flow=True) adds 2 bins (both over/under)
     elif (
         hasattr(hist_obj, "values")
         and "flow" in inspect.getfullargspec(hist_obj.values).args
     ):
-        flow_vals = hist_obj.values(flow=True)
+        flow_vals = _get_flow_values(hist_obj)
         if len(flow_vals) == len(hist_obj.values()) + 2:
             underflow, overflow = flow_vals[0], flow_vals[-1]
             if has_variances:
-                flow_vars = hist_obj.variances(flow=True)
+                flow_vars = _get_flow_variances(hist_obj)
                 underflow_var, overflow_var = flow_vars[0], flow_vars[-1]
 
     return EnhancedPlottableHistogram(
@@ -711,7 +715,7 @@ def _align_marker(
     # Define the base marker
     bm = markers.MarkerStyle(marker)
 
-    m_arr = bm.get_path().transformed(bm.get_transform()).vertices
+    m_arr = np.asarray(bm.get_path().transformed(bm.get_transform()).vertices)
 
     # Shift the marker vertices for the specified alignment.
     m_arr[:, 0] += halign / 2
@@ -782,7 +786,7 @@ class EnhancedPlottableHistogram(NumPyPlottableHistogram):
         self._overflow_var = overflow_var
 
         self.baseline = np.zeros_like(self.values())
-        self.centers = self.axes[0].edges.mean(axis=1)
+        self.centers = self._edges_2d.mean(axis=1)
 
         if xoffsets is not None:
             self.centers = self.edges_1d()[:-1] + xoffsets
@@ -798,7 +802,7 @@ class EnhancedPlottableHistogram(NumPyPlottableHistogram):
         assert self.variances() is None or self.yerr is None
         if self.yerr is not None:
             self._errors_present = True
-            self.yerr_lo, self.yerr_hi = yerr
+            self.yerr_lo, self.yerr_hi = self.yerr
         else:
             self._errors_present = False
             self.yerr_lo, self.yerr_hi = (
@@ -835,7 +839,7 @@ class EnhancedPlottableHistogram(NumPyPlottableHistogram):
 
     def __repr__(self):
         """Return string representation of the EnhancedPlottableHistogram object."""
-        return f"EnhancedPlottableHistogram(values={self.values()}, edges={self.axes[0].edges}, variances={self.variances()})"
+        return f"EnhancedPlottableHistogram(values={self.values()}, edges={self._edges_2d}, variances={self.variances()})"
 
     def __add__(self, other):
         """
@@ -885,7 +889,7 @@ class EnhancedPlottableHistogram(NumPyPlottableHistogram):
 
         return EnhancedPlottableHistogram(
             added_values,
-            edges=self.axes[0].edges,
+            edges=self._edges_2d,
             variances=added_variances,
             kind=self.kind,
             w2method=self.method,
@@ -912,7 +916,7 @@ class EnhancedPlottableHistogram(NumPyPlottableHistogram):
             raise RuntimeError(msg)
         return EnhancedPlottableHistogram(
             self.values() * factor,
-            edges=self.axes[0].edges,
+            edges=self._edges_2d,
             variances=(
                 self.variances() * factor**2 if self.variances() is not None else None
             ),
@@ -955,6 +959,13 @@ class EnhancedPlottableHistogram(NumPyPlottableHistogram):
             result = np.concatenate([result, [self._overflow_var]])
         return result
 
+    @property
+    def _edges_2d(self) -> np.ndarray:
+        """The (N, 2) array of lower and upper bin edges."""
+        axis = self.axes[0]
+        assert isinstance(axis, NumPyPlottableAxis)
+        return axis.edges
+
     def edges_1d(self):
         """Return the edges of the first axis as a 1D array.
 
@@ -964,16 +975,10 @@ class EnhancedPlottableHistogram(NumPyPlottableHistogram):
         cached = self.__dict__.get("_edges_1d_cache")
         if cached is not None:
             return cached
-        axis_edges = self.axes[0].edges
+        axis_edges = self._edges_2d
         edges = np.empty(len(axis_edges) + 1, dtype=float)
-        if isinstance(axis_edges, np.ndarray):
-            # Fast path: (N, 2) ndarray of lower/upper edges.
-            edges[0] = axis_edges[0][0]
-            edges[1:] = np.asarray(axis_edges)[:, 1]
-        else:
-            # Generic path for protocol (PlottableAxis) edges.
-            edges[0] = axis_edges[0][0]
-            edges[1:] = [axis_edges[i][1] for i in range(len(self.axes[0]))]
+        edges[0] = axis_edges[0, 0]
+        edges[1:] = axis_edges[:, 1]
         self.__dict__["_edges_1d_cache"] = edges
         return edges
 
@@ -1217,7 +1222,7 @@ def _overlap(ax, bboxes, exclude_texts=None, return_per_bbox=False):
         if _is_debug_marker(handle):
             continue
 
-        if isinstance(handle, plt.matplotlib.collections.PathCollection):
+        if isinstance(handle, PathCollection):
             # Scatter plots: use offsets as data points
             vertices_display = ax.transData.transform(handle.get_offsets())
             lines_display.append(vertices_display)
@@ -1521,11 +1526,7 @@ def _draw_leg_bbox(ax):
     leg = ax.get_legend()
     if leg is None:
         leg = next(
-            (
-                c
-                for c in ax.get_children()
-                if isinstance(c, plt.matplotlib.legend.Legend)
-            ),
+            (c for c in ax.get_children() if isinstance(c, Legend)),
             None,
         )
     if leg is None:

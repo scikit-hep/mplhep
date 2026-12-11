@@ -30,7 +30,7 @@ The project's AI policy is in `CONTRIBUTING.md` ("AI Policy") and applies to you
 - Follow PEP 8 guidelines for Python code.
 - Write docstrings for all public functions and classes using the NumPy/SciPy style.
 - Follow ruff configuration in pyproject.toml for linting and formatting
-- Use type hints where appropriate (mypy configuration available)
+- Use type hints where appropriate (ty configuration available)
 - Run pre-commit hooks before committing
 
 
