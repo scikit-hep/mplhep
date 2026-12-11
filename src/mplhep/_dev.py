@@ -23,8 +23,8 @@ try:
 
     HAS_QUESTIONARY = True
 except ImportError:
-    questionary = None  # type: ignore[assignment]
-    Style = None  # type: ignore[assignment]
+    questionary = None
+    Style = None
     HAS_QUESTIONARY = False
 
 
@@ -1301,10 +1301,9 @@ def main():
             # Extract argument mappings dynamically from the test parser
             arg_mappings = {}
             test_parser = None
-            for action in parser._subparsers._actions:
+            for action in parser._actions:
                 if (
-                    hasattr(action, "choices")
-                    and action.choices
+                    isinstance(action, argparse._SubParsersAction)
                     and "test" in action.choices
                 ):
                     test_parser = action.choices["test"]

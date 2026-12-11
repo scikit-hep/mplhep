@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from mplhep import EnhancedPlottableHistogram
+from mplhep._utils import _stack
 
 
 @pytest.fixture
@@ -396,3 +397,27 @@ def test_constructor_variances_and_yerr_conflict():
     yerr = (np.array([0.1, 0.1]), np.array([0.2, 0.2]))
     with pytest.raises(AssertionError):
         EnhancedPlottableHistogram(values, edges=edges, variances=variances, yerr=yerr)
+
+
+# --- Stacking ---
+
+
+@pytest.mark.parametrize(
+    "variances",
+    [
+        ([1.0, np.nan, 3.0], [1.0, np.nan, 3.0], [1.0, np.nan, 3.0]),
+        (None, [1.0, 2.0, 3.0], [1.0, 2.0, 3.0]),
+    ],
+    ids=["nan", "first_without_variances"],
+)
+def test_stack_does_not_modify_input_variances(variances):
+    inputs = [None if v is None else np.array(v) for v in variances]
+    _stack(
+        *(
+            EnhancedPlottableHistogram(np.ones(3), edges=np.arange(4), variances=v)
+            for v in inputs
+        )
+    )
+    for array, expected in zip(inputs, variances, strict=True):
+        if expected is not None:
+            np.testing.assert_array_equal(array, expected)

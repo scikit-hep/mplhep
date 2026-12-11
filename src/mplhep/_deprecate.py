@@ -33,14 +33,14 @@ class deprecate:
             return func(*args, **kwargs)
 
         # Copy signature-related attributes that inspection tools rely on
-        decorated_func.__signature__ = inspect.signature(func)
+        decorated_func.__signature__ = inspect.signature(func)  # ty: ignore[missing-attribute]
         decorated_func.__wrapped__ = func  # This helps some inspection tools
 
         # Override __doc__ after functools.wraps
         decorated_func.__doc__ = "deprecated: " + self._reason
 
         # Add __deprecated__ attribute for griffe_warnings_deprecated filter
-        decorated_func.__deprecated__ = True
+        decorated_func.__deprecated__ = True  # ty: ignore[missing-attribute]
 
         return decorated_func
 
@@ -81,7 +81,7 @@ class deprecate_parameter:
             return func(*args, **kwargs)
 
         # Copy signature-related attributes that inspection tools rely on
-        decorated_func.__signature__ = inspect.signature(func)
+        decorated_func.__signature__ = inspect.signature(func)  # ty: ignore[missing-attribute]
         decorated_func.__wrapped__ = func  # This helps some inspection tools
 
         return decorated_func

@@ -46,7 +46,8 @@ def generate_examples_figures(session: nox.Session) -> None:
     )
 
 
-@nox.session(venv_backend="conda", reuse_venv=True)
+# conda-forge does not build ROOT for every Python version, so pin the minimum supported one
+@nox.session(venv_backend="conda", python="3.11", reuse_venv=True)
 def root_tests(session):
     """
     Test ROOT histograms. Note: a conda installation is needed to run this test.

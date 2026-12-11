@@ -451,3 +451,75 @@ def test_save_variations_exp_targets_explabel(tmp_path):
     assert all(t == "" for t in suffix_texts), (
         f"ExpText suffix texts should be '', got {suffix_texts}"
     )
+
+
+@pytest.mark.parametrize("loc", [0, 1, 2, 3, 4])
+def test_exp_text_in_subfigure(loc):
+    """Labels sit at the same place in a 5x5 subfigure as in a 5x5 figure."""
+
+    def positions(ax):
+        texts = exp_text("CMS", "Preliminary", "Supp", "Lumi", loc=loc, ax=ax)
+        return [t.get_position() for t in texts if t is not None]
+
+    fig, ax = plt.subplots(figsize=(5, 5))
+    big_fig = plt.figure(figsize=(10, 5))
+    _, subfig = big_fig.subfigures(1, 2)
+
+    expected = positions(ax)
+    assert len(expected) == 4
+    assert np.array(positions(subfig.subplots())) == pytest.approx(np.array(expected))
+
+    plt.close(fig)
+    plt.close(big_fig)
+
+
+@pytest.mark.parametrize("loc", [0, 1, 2, 3, 4])
+def test_exp_text_returned_texts(loc):
+    """Content, layout and repr of the texts returned by ``exp_text``."""
+    fig, ax = plt.subplots(figsize=(5, 5))
+    exp, text, lumi, supp = texts = exp_text(
+        "CMS", r"$\mu$ Preliminary", supp="Supp", lumi="Lumi", loc=loc, ax=ax
+    )
+    fig.canvas.draw()
+
+    expected = [
+        ("Experiment Label", "CMS"),
+        ("Experiment Text", r"$\mu$ Preliminary"),
+        ("Luminosity Text", "Lumi"),
+        ("Supplementary Text", "Supp"),
+    ]
+    for t, (name, content) in zip(texts, expected, strict=True):
+        x, y = t.get_position()
+        assert repr(t) == f"{name}: Text({x}, {y}, {content!r})"
+
+    # Boxes in axes coordinates, shrunk a little as some of them touch
+    exp_box, text_box, lumi_box, supp_box = boxes = [
+        t.get_window_extent().transformed(ax.transAxes.inverted()).padded(-1e-3)
+        for t in texts
+    ]
+    for i, box in enumerate(boxes):
+        assert not any(box.overlaps(other) for other in boxes[i + 1 :])
+
+    exp_above_axes = loc in {0, 3}
+    assert (exp_box.y0 > 1) == exp_above_axes
+    if loc in {0, 1, 4}:
+        assert text_box.x0 > exp_box.x1
+    else:
+        assert text_box.y1 < exp_box.y0
+    if loc == 0:
+        assert supp_box.x0 > 1  # rotated, to the right of the axes
+    else:
+        assert supp_box.y1 < (text_box if loc in {2, 3} else exp_box).y0
+    assert (lumi_box.y0 > 1) == (loc != 4)
+
+    plt.close(fig)
+
+
+@pytest.mark.parametrize("loc", [0, 1, 2, 3, 4])
+def test_exp_text_without_lumi_and_supp(loc):
+    fig, ax = plt.subplots()
+    exp, text, lumi, supp = exp_text("CMS", "Preliminary", loc=loc, ax=ax)
+    assert (exp.get_text(), text.get_text()) == ("CMS", "Preliminary")
+    assert lumi is None
+    assert supp is None
+    plt.close(fig)

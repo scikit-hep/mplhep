@@ -2,6 +2,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import scipy.stats
+from matplotlib.backends.backend_pdf import FigureCanvasPdf
+from matplotlib.figure import Figure
 from matplotlib.offsetbox import AnchoredText
 from matplotlib.transforms import Bbox
 from pytest import approx
@@ -411,6 +413,16 @@ def test_xlabel_sci_adjust_skips_when_no_xlabel():
     plt.close(fig)
 
 
+def test_xlabel_sci_adjust_without_agg_renderer():
+    """``xlabel_sci_adjust`` works on a canvas without ``get_renderer``, as with the PDF backend."""
+    fig, ax = _make_sci_overlap_axes(mh.style.ATLAS)
+    FigureCanvasPdf(fig)
+    original_x = ax.xaxis.label.get_position()[0]
+    mh.xlabel_sci_adjust(ax)
+    assert ax.xaxis.label.get_position()[0] < original_x
+    plt.close(fig)
+
+
 def test_overlap_per_bbox_flags_multi_bbox():
     """Regression test for #699: when several bboxes are passed but only a
     subset actually overlap data, ``_overlap(return_per_bbox=True)`` must
@@ -584,3 +596,42 @@ def test_set_ylow_default_zero():
     mh.set_ylow(ax)
     assert ax.get_ylim()[0] == 0, f"Expected lower y limit 0, got {ax.get_ylim()[0]}"
     plt.close(fig)
+
+
+@pytest.fixture
+def subfigure_ax():
+    """Axes in the right half of an 8x3 figure, so in a 4x3 subfigure."""
+    fig = plt.figure(figsize=(8, 3))
+    _, subfig = fig.subfigures(1, 2)
+    yield subfig.subplots()
+    plt.close(fig)
+
+
+@pytest.mark.parametrize("aspect", [0.5, 1])
+def test_box_aspect_in_subfigure(subfigure_ax, aspect):
+    mh.box_aspect(subfigure_ax, aspect)
+
+    bbox = subfigure_ax.get_window_extent()
+    assert bbox.height / bbox.width == approx(aspect)
+
+
+def test_hist2dplot_in_subfigure(subfigure_ax):
+    """The colorbar takes its space from the axes, because a subfigure cannot grow."""
+    artists = mh.hist2dplot(np.ones((2, 2)), ax=subfigure_ax)
+
+    assert artists.cbar.ax.figure is subfigure_ax.figure
+    assert subfigure_ax.figure.figure.get_size_inches() == approx([8, 3])
+
+
+def test_resizing_a_subfigure_raises(subfigure_ax):
+    with pytest.raises(TypeError, match="Cannot resize a SubFigure"):
+        mh.rescale_to_axessize(subfigure_ax, 2, 2)
+    with pytest.raises(TypeError, match="Cannot resize a SubFigure"):
+        mh.append_axes(subfigure_ax, extend=True)
+
+
+def test_model_without_agg_renderer():
+    """``model`` works on a canvas without ``get_renderer``, as with the PDF backend."""
+    fig = Figure()
+    h = mh.make_plottable_histogram(np.histogram([1, 2]))
+    mh.model([h], fig=fig, ax=fig.subplots())

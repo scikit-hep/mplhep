@@ -94,30 +94,8 @@ all = [
     "mplhep[dev,test,docs]",
 ]
 
-[tool.mypy]
-files = ["src"]
-# numpy>=2.5 type stubs use PEP 695 syntax, which mypy rejects for targets <3.12
-python_version = "3.12"
-warn_unused_configs = true
-
-allow_redefinition = true
-# disallow_any_generics = true
-# disallow_subclassing_any = true
-# disallow_untyped_calls = true
-# disallow_untyped_defs = true
-# disallow_incomplete_defs = true
-check_untyped_defs = false
-# disallow_untyped_decorators = true
-# no_implicit_optional = true
-# warn_redundant_casts = true
-# warn_unused_ignores = true
-# warn_return_any = true
-# no_implicit_reexport = true
-# strict_equality = true
-
-[[tool.mypy.overrides]]
-module = ["matplotlib.*", "cycler", "scipy.*", "mpl_toolkits.*", "mplhep_data", "questionary.*"]
-ignore_missing_imports = true
+[tool.ty.src]
+include = ["src"]
 
 
 # Additional configuration is in matplotlib/testing/conftest.py.
@@ -164,7 +142,7 @@ ignore = [
   "PT013",    # Import from pytest
   "PTH",      # Pathlib
   "RUF022",   # Unsorted __all__
-  "S101",     # Assert is used by mypy and pytest
+  "S101",     # Assert is used by ty and pytest
   "S603",     # Check for untrusted input
   "SLF001",   # Private member accessed
   "TD",       # Todo format
