@@ -625,9 +625,9 @@ def _make_plottable_histogram(hist_like, **kwargs):
 
 
 def _stack(*plottables):
-    baseline = np.nan_to_num(np.copy(plottables[0].values()), 0)
+    baseline = np.nan_to_num(np.copy(plottables[0].values()), nan=0)
     baseline_variance = (
-        np.nan_to_num(np.copy(plottables[0].variances()), 0)
+        np.nan_to_num(np.copy(plottables[0].variances()), nan=0)
         if plottables[0].variances() is not None
         else None
     )
@@ -636,14 +636,14 @@ def _stack(*plottables):
         _baseline = np.copy(baseline)
         _baseline[_mask] = np.nan
         plottables[i].baseline = _baseline
-        baseline += np.nan_to_num(plottables[i].values(), 0)
+        baseline += np.nan_to_num(plottables[i].values(), nan=0)
 
         # Update variances cumulatively for proper error calculation
         if baseline_variance is not None and plottables[i].variances() is not None:
-            baseline_variance += np.nan_to_num(plottables[i].variances(), 0)
+            baseline_variance += np.nan_to_num(plottables[i].variances(), nan=0)
             plottables[i].set_variances(np.copy(baseline_variance))
         elif baseline_variance is None and plottables[i].variances() is not None:
-            baseline_variance = np.nan_to_num(plottables[i].variances(), 0)
+            baseline_variance = np.nan_to_num(plottables[i].variances(), nan=0)
             plottables[i].set_variances(np.copy(baseline_variance))
 
         plottables[i].set_values(np.nansum([plottables[i].values(), _baseline], axis=0))
@@ -1039,8 +1039,8 @@ class EnhancedPlottableHistogram(NumPyPlottableHistogram):
         else:
             msg = "``method'' needs to be a callable or 'poisson' or 'sqrt'."
             raise RuntimeError(msg)
-        self.yerr_lo = np.nan_to_num(self.yerr_lo, 0)
-        self.yerr_hi = np.nan_to_num(self.yerr_hi, 0)
+        self.yerr_lo = np.nan_to_num(self.yerr_lo, nan=0)
+        self.yerr_hi = np.nan_to_num(self.yerr_hi, nan=0)
 
     def apply_blind(self, mask):
         """Apply a boolean mask to hide (blind) bins. True = visible, False = blinded."""
