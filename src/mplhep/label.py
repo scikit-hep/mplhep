@@ -36,6 +36,15 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
 
+def _axes_size_inches(ax: Axes) -> tuple[float, float]:
+    """Return the width and height of *ax* in inches, also when it is in a SubFigure."""
+    position, fig = ax.get_position(), ax.figure
+    return (
+        position.width * fig.bbox.width / fig.dpi,
+        position.height * fig.bbox.height / fig.dpi,
+    )
+
+
 def _safe_get_renderer(fig):
     """Return a renderer for *fig*, tolerating canvases without ``get_renderer``.
 
@@ -124,24 +133,7 @@ def _calculate_dynamic_padding(ax, pad=DEFAULT_PAD_PERCENTAGE, xpad=None, ypad=N
         msg = "Padding values must be non-negative"
         raise ValueError(msg)
     # Get axes dimensions to calculate aspect-aware padding
-    bbox = ax.get_position()
-    fig = ax.figure
-
-    # Handle both Figure and SubFigure cases
-    try:
-        # Try to get size directly (works for Figure)
-        fig_width, fig_height = fig.get_size_inches()
-    except AttributeError:
-        # For SubFigure, get size from parent figure
-        parent_fig = fig.figure if hasattr(fig, "figure") else fig
-        fig_width, fig_height = parent_fig.get_size_inches()
-        # Scale by the subfigure's relative size if it's a SubFigure
-        if hasattr(fig, "get_position"):
-            subfig_bbox = fig.get_position()
-            fig_width *= subfig_bbox.width
-            fig_height *= subfig_bbox.height
-    ax_width = bbox.width * fig_width
-    ax_height = bbox.height * fig_height
+    ax_width, ax_height = _axes_size_inches(ax)
 
     # Calculate dynamic padding based on the shorter dimension
     shorter_dim = min(ax_width, ax_height)
@@ -265,9 +257,7 @@ def _fontsize_axis(ax: Axes, fontsize: str | float) -> float:
     fontsize_points = _fontsize_to_points(fontsize)
     # Convert points to inches (1pt = 1/72 inch), then divide by axis height
     # in inches to express the font size as an axis-fraction.
-    return (fontsize_points / 72) / (
-        ax.get_position().height * ax.figure.get_size_inches()[1]  # type: ignore[union-attr]
-    )
+    return (fontsize_points / 72) / _axes_size_inches(ax)[1]
 
 
 def _parse_loc_to_xy(loc):
@@ -543,8 +533,7 @@ def append_text(
     if ax.figure.stale:  # type: ignore[union-attr]
         ax.figure.canvas.draw()  # type: ignore[union-attr]
 
-    ax_width = ax.get_position().width * ax.figure.get_size_inches()[0]  # type: ignore[union-attr]
-    ax_height = ax.get_position().height * ax.figure.get_size_inches()[1]  # type: ignore[union-attr]
+    ax_width, ax_height = _axes_size_inches(ax)
     _layout = txt_obj._get_layout(_safe_get_renderer(ax.figure))  # type: ignore[attr-defined,union-attr]
     bbox = _layout[0]
     descent = _descent_from_layout(_layout)

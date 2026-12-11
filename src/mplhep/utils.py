@@ -415,13 +415,17 @@ def rescale_to_axessize(ax, w, h):
     """
     if not ax:
         ax = plt.gca()
-    left = ax.figure.subplotpars.left
-    r = ax.figure.subplotpars.right
-    t = ax.figure.subplotpars.top
-    b = ax.figure.subplotpars.bottom
+    fig = ax.figure
+    if not isinstance(fig, plt.Figure):
+        msg = "Cannot resize a SubFigure."
+        raise TypeError(msg)
+    left = fig.subplotpars.left
+    r = fig.subplotpars.right
+    t = fig.subplotpars.top
+    b = fig.subplotpars.bottom
     figw = float(w) / (r - left)
     figh = float(h) / (t - b)
-    ax.figure.set_size_inches(figw, figh)
+    fig.set_size_inches(figw, figh)
 
 
 def box_aspect(ax, aspect=1):
@@ -432,8 +436,8 @@ def box_aspect(ax, aspect=1):
     """
     position = ax.get_position()
 
-    fig_width, fig_height = ax.get_figure().get_size_inches()
-    fig_aspect = fig_height / fig_width
+    fig_bbox = ax.figure.bbox
+    fig_aspect = fig_bbox.height / fig_bbox.width
 
     pb = position.frozen()
     pb1 = pb.shrunk_to_aspect(aspect, pb, fig_aspect)
@@ -502,6 +506,9 @@ def append_axes(ax, size=0.1, pad=0.1, position="right", extend=False):
         The appended axes object
     """
     fig = ax.figure
+    if extend and not isinstance(fig, plt.Figure):
+        msg = "Cannot resize a SubFigure, use `extend=False`."
+        raise TypeError(msg)
     bbox = ax.get_window_extent().transformed(fig.dpi_scale_trans.inverted())
     width, height = bbox.width, bbox.height
 

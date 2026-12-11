@@ -451,3 +451,23 @@ def test_save_variations_exp_targets_explabel(tmp_path):
     assert all(t == "" for t in suffix_texts), (
         f"ExpText suffix texts should be '', got {suffix_texts}"
     )
+
+
+@pytest.mark.parametrize("loc", [0, 1, 2, 3, 4])
+def test_exp_text_in_subfigure(loc):
+    """Labels sit at the same place in a 5x5 subfigure as in a 5x5 figure."""
+
+    def positions(ax):
+        texts = exp_text("CMS", "Preliminary", "Supp", "Lumi", loc=loc, ax=ax)
+        return [t.get_position() for t in texts if t is not None]
+
+    fig, ax = plt.subplots(figsize=(5, 5))
+    big_fig = plt.figure(figsize=(10, 5))
+    _, subfig = big_fig.subfigures(1, 2)
+
+    expected = positions(ax)
+    assert len(expected) == 4
+    assert np.array(positions(subfig.subplots())) == pytest.approx(np.array(expected))
+
+    plt.close(fig)
+    plt.close(big_fig)

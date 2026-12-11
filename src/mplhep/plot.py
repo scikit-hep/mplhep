@@ -1053,7 +1053,7 @@ def hist2dplot(
 
     # Auto-detect cbarextend: only extend for single-axes figures
     if cbarextend is None:
-        cbarextend = len(ax.figure.axes) == 1
+        cbarextend = isinstance(ax.figure, plt.Figure) and len(ax.figure.axes) == 1
 
     h = _hist_object_handler(H, xbins, ybins)
 
