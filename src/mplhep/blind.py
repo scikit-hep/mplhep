@@ -131,7 +131,9 @@ def _parse_blind_spec(spec):
     raise TypeError(msg)
 
 
-def _resolve_one_side(val, is_vb, edges, n_bins, *, is_start):
+def _resolve_one_side(
+    val, is_vb, edges, n_bins, *, is_start, underflow=False, overflow=False
+):
     """Resolve a single start/stop value to a bin index.
 
     Parameters
@@ -147,6 +149,8 @@ def _resolve_one_side(val, is_vb, edges, n_bins, *, is_start):
     is_start : bool
         ``True`` when resolving the start side (affects defaults and
         ``searchsorted`` convention).
+    underflow, overflow : bool, optional
+        Whether the first and last bins are flow bins.
 
     Returns
     -------
@@ -160,20 +164,29 @@ def _resolve_one_side(val, is_vb, edges, n_bins, *, is_start):
         if is_start:
             return int(np.searchsorted(edges[1:], val, side="right"))
         return int(np.searchsorted(edges[:-1], val, side="left"))
-    return int(val)
+
+    # Indices do not count the flow bins
+    index = int(val)
+    if index < 0:
+        index = max(index + n_bins - underflow - overflow, 0)
+    return index + underflow
 
 
-def _resolve_blind_mask(blind, edges):
+def _resolve_blind_mask(blind, edges, *, underflow=False, overflow=False):
     """Convert blind spec(s) into a boolean mask over histogram bins.
 
     Parameters
     ----------
     blind : int, tuple, str, slice, or list thereof
         Blind region specification(s).  A list of plain integers (e.g.
-        ``[2, 5, 7]``) blinds those individual bins by index.  Lists may
-        freely mix integers, tuples, strings, and slices.
+        ``[2, 5, 7]``) blinds those individual bins by index, negative
+        integers counting from the last bin.  Lists may freely mix integers,
+        tuples, strings, and slices.
     edges : array-like
-        Histogram bin edges (length = n_bins + 1).
+        Histogram bin edges (length = n_bins + 1), including the flow bins if shown.
+    underflow, overflow : bool, optional
+        Whether the first and last bins are flow bins. Bin indices do not count them,
+        so that an index means the same bin whether flow bins are shown or not.
 
     Returns
     -------
@@ -188,11 +201,23 @@ def _resolve_blind_mask(blind, edges):
     # Normalize to list of specs
     specs = blind if isinstance(blind, list) else [blind]
 
+    # Make negative integers positive, as -1 would become the empty range (-1, 0)
+    n_regular = n_bins - underflow - overflow
+    specs = [
+        spec + n_regular if isinstance(spec, int) and -n_regular <= spec < 0 else spec
+        for spec in specs
+    ]
+
     for spec in specs:
         start, stop, start_vb, stop_vb = _parse_blind_spec(spec)
 
-        start_idx = _resolve_one_side(start, start_vb, edges, n_bins, is_start=True)
-        stop_idx = _resolve_one_side(stop, stop_vb, edges, n_bins, is_start=False)
+        flow = {"underflow": underflow, "overflow": overflow}
+        start_idx = _resolve_one_side(
+            start, start_vb, edges, n_bins, is_start=True, **flow
+        )
+        stop_idx = _resolve_one_side(
+            stop, stop_vb, edges, n_bins, is_start=False, **flow
+        )
 
         mask[start_idx:stop_idx] = False
 
