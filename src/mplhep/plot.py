@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.backends.backend_agg import RendererAgg
+from matplotlib.ticker import Formatter
 
 logger = logging.getLogger(__name__)
 
@@ -374,7 +376,7 @@ def histplot(
         creating visual gaps. Supports:
 
         - ``int``: single bin index to blind; a list of ints ``[2, 5, 7]`` blinds
-          those individual bins.
+          those individual bins. Negative integers count from the last bin.
         - Tuple ``(lo, hi)``: value-based, blinds bins overlapping ``[lo, hi)``.
         - String ``"100j:200j"``: ``j`` suffix for value-based; ``"3:7"`` for
           index-based; ``"5:10j"`` for mixed (index start, value stop).
@@ -384,6 +386,9 @@ def histplot(
         - ``slice(3, 7)``: index-based.
         - ``slice(3, 70j)``: mixed (index start, value stop).
         - A list of any of the above to blind multiple regions.
+
+        Bin indices never count the flow bins: 0 is the first bin of the axis, also
+        with ``flow="show"``.
     **kwargs :
         Keyword arguments passed to underlying matplotlib functions -
         {'stairs', 'errorbar'}.
@@ -551,7 +556,12 @@ def histplot(
     if blind is not None:
         from .blind import _resolve_blind_mask  # noqa: PLC0415
 
-        blind_mask = _resolve_blind_mask(blind, flow_bins)
+        blind_mask = _resolve_blind_mask(
+            blind,
+            flow_bins,
+            underflow=flow == "show" and bool(underflow != 0.0),
+            overflow=flow == "show" and bool(overflow != 0.0),
+        )
         for plottable in plottables:
             plottable.apply_blind(blind_mask)
 
@@ -815,29 +825,9 @@ def histplot(
             * ax.get_window_extent().transformed(fig.dpi_scale_trans.inverted()).width
         )
         if underflow != 0.0:
-            ax.scatter(
-                final_bins[0],
-                0,
-                _marker_size,
-                marker=align_marker("<", halign="right"),
-                edgecolor="black",
-                zorder=5,
-                clip_on=False,
-                facecolor="white",
-                transform=ax.get_xaxis_transform(),
-            )
+            _draw_flow_hint(ax, final_bins[0], "<", "right", _marker_size)
         if overflow != 0.0:
-            ax.scatter(
-                final_bins[-1],
-                0,
-                _marker_size,
-                marker=align_marker(">", halign="left"),
-                edgecolor="black",
-                zorder=5,
-                clip_on=False,
-                facecolor="white",
-                transform=ax.get_xaxis_transform(),
-            )
+            _draw_flow_hint(ax, final_bins[-1], ">", "left", _marker_size)
 
     elif flow == "show":
         underflow_xticklabel = f"<{flow_bins[1]:g}"
@@ -865,6 +855,7 @@ def histplot(
                 xticks = _xticks
                 xticklabels = _xticklabels
 
+        _edge_ticks = []
         lw = ax.spines["bottom"].get_linewidth()
         _edges = plottables[0].edges_1d()
         _centers = plottables[0].centers
@@ -873,13 +864,15 @@ def histplot(
             * ax.get_window_extent().transformed(fig.dpi_scale_trans.inverted()).width
         )
 
-        if underflow > 0.0 or underflow_xticklabel in xticklabels:
+        if underflow != 0.0 or underflow_xticklabel in xticklabels:
             # Replace any existing xticks in underflow region with underflow bin center
             _mask = xticks > flow_bins[1]
-            xticks = np.insert(xticks[_mask], 0, _centers[0])
-            xticklabels = [underflow_xticklabel] + [
-                xlab for i, xlab in enumerate(xticklabels) if _mask[i]
-            ]
+            xticks = np.r_[_centers[0], flow_bins[1], xticks[_mask]]
+            xticklabels = [
+                underflow_xticklabel,
+                Formatter.fix_minus(f"{flow_bins[1]:g}"),
+            ] + [xlab for i, xlab in enumerate(xticklabels) if _mask[i]]
+            _edge_ticks.append(1)
 
             # Don't draw markers on the top of the top axis
             top_axis = max(shared_axes, key=lambda a: a.get_position().y0)
@@ -915,13 +908,15 @@ def histplot(
                         facecolor="white",
                         transform=_ax.get_xaxis_transform(),
                     )
-        if overflow > 0.0 or overflow_xticklabel in xticklabels:
+        if overflow != 0.0 or overflow_xticklabel in xticklabels:
             # Replace any existing xticks in overflow region with overflow bin center
             _mask = xticks < flow_bins[-2]
-            xticks = np.insert(xticks[_mask], sum(_mask), _centers[-1])
+            xticks = np.r_[xticks[_mask], flow_bins[-2], _centers[-1]]
             xticklabels = [xlab for i, xlab in enumerate(xticklabels) if _mask[i]] + [
-                overflow_xticklabel
+                Formatter.fix_minus(f"{flow_bins[-2]:g}"),
+                overflow_xticklabel,
             ]
+            _edge_ticks.append(len(xticks) - 2)
 
             # Don't draw markers on the top of the top axis
             top_axis = max(shared_axes, key=lambda a: a.get_position().y0)
@@ -959,7 +954,52 @@ def histplot(
                         transform=_ax.get_xaxis_transform(),
                     )
 
+        # Flow bins are often too narrow for the label of their inner edge
+        if _edge_ticks:
+            for _ax in shared_axes:
+                _hide_overlapping_xticklabels(_ax, _edge_ticks)
+
     return return_artists
+
+
+def _draw_flow_hint(ax, x, marker, halign, size):
+    """Draw a flow hint marker at x, unless a previous call already did."""
+    label = f"_flow_hint{marker}"
+    if any(
+        artist.get_label() == label and artist.get_offsets()[0, 0] == x
+        for artist in ax.collections
+    ):
+        return
+    ax.scatter(
+        x,
+        0,
+        size,
+        marker=align_marker(marker, halign=halign),
+        edgecolor="black",
+        zorder=5,
+        clip_on=False,
+        facecolor="white",
+        transform=ax.get_xaxis_transform(),
+        label=label,
+    )
+
+
+def _hide_overlapping_xticklabels(ax, indices):
+    """Remove the x tick labels at the given indices if any overlaps another label."""
+    labels = ax.get_xticklabels()
+    texts = [label.get_text() for label in labels]
+    # The renderer of the canvas can't be used: with PDF, SVG and PS, getting it changes
+    # the dpi of the figure
+    fig = ax.get_figure(root=True)
+    renderer = RendererAgg(fig.bbox.width, fig.bbox.height, fig.dpi)
+    boxes = [label.get_window_extent(renderer) for label in labels]
+    for i in indices:
+        box = boxes[i].padded(boxes[i].height / 4)
+        if any(box.overlaps(other) for j, other in enumerate(boxes) if j != i):
+            ax.set_xticklabels(
+                ["" if j in indices else text for j, text in enumerate(texts)]
+            )
+            return
 
 
 def hist2dplot(
