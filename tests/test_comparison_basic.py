@@ -252,7 +252,17 @@ def test_asymmetry_simple_values(setup_bh_histograms, setup_np_histograms):
         h1, h2, comparison="asymmetry"
     )
     assert pytest.approx(values) == np.array([0.3333333333333333])
-    assert pytest.approx(high_uncertainty) == np.array([0.08606629658238704])
+    assert pytest.approx(high_uncertainty) == np.array([0.0769800358919501])
+    assert pytest.approx(low_uncertainty) == high_uncertainty
+
+    # An empty h2 bin makes the asymmetry exactly 1, with no uncertainty
+    h1, h2 = setup_bh_histograms(h1_fill=[1] * 100)
+
+    values, high_uncertainty, low_uncertainty = comp.get_comparison(
+        h1, h2, comparison="asymmetry"
+    )
+    assert pytest.approx(values) == np.array([1.0])
+    assert pytest.approx(high_uncertainty) == np.array([0.0])
     assert pytest.approx(low_uncertainty) == high_uncertainty
 
     # No variances
