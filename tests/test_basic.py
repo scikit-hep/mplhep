@@ -245,6 +245,163 @@ def test_histplot_type_flow():
     return fig
 
 
+def _flow_hist(data, weight=1.0):
+    h = hist.new.Reg(3, 0, 3, name="x").Weight()
+    h.fill(data, weight=weight)
+    return h
+
+
+@pytest.mark.mpl_image_compare(style="default")
+def test_histplot_flow_multiple():
+    """The flow bins of any of the histograms are shown, also if negative."""
+    both = _flow_hist([-1, 0.5, 1.5, 1.5, 2.5, 5, 5])
+    none = _flow_hist([0.5, 1.5, 2.5])
+    negative = _flow_hist([-1, 0.5, 1.5, 1.5, 2.5, 5], [-1, 2, 2, 2, 2, -0.5])
+
+    fig, axs = plt.subplots(2, 2, figsize=(10, 10))
+    axs = axs.flatten()
+
+    mh.histplot([both, none], ax=axs[0], flow="show", stack=True, histtype="fill")
+    mh.histplot([both, none], ax=axs[1], flow="hint", stack=True, histtype="fill")
+    mh.histplot([negative, none], ax=axs[2], flow="show")
+    mh.histplot([negative, none], ax=axs[3], flow="sum")
+
+    axs[0].set_title("Show, stacked", fontsize=18)
+    axs[1].set_title("Hint, stacked", fontsize=18)
+    axs[2].set_title("Show, negative", fontsize=18)
+    axs[3].set_title("Sum, negative", fontsize=18)
+    return fig
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"stack": True},
+        {"stack": True, "density": True},
+        {"blind": 1},
+        {"yerr": 1.0},
+        {"xoffsets": True},
+    ],
+)
+def test_histplot_flow_show_shared(kwargs, reverse):
+    # Regression: each histogram only got the flow bins it needed, and only the last
+    # one was used for the tick labels.
+    hists = [_flow_hist([-1, 0.5]), _flow_hist([1.5, 5]), _flow_hist([2.5])]
+    if reverse:
+        hists.reverse()
+
+    fig, ax = plt.subplots()
+    artists = mh.histplot(hists, ax=ax, flow="show", **kwargs)
+    for artist in artists:
+        np.testing.assert_allclose(artist.stairs.get_data().edges, [-1, 0, 1, 2, 3, 4])
+    labels = [label.get_text() for label in ax.get_xticklabels()]
+    assert (labels[0], labels[-1]) == ("<0", ">3")
+    plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("bins", "start", "stop", "expected"),
+    [
+        (3, 0, 3, ["<0", "0", "1", "2", "3", ">3"]),
+        (4, -2, 2, ["<-2", "\N{MINUS SIGN}2", "\N{MINUS SIGN}1", "0", "1", "2", ">2"]),
+        # Flow bins too narrow for the labels of their inner edges: ticks only
+        (50, 100, 200, ["<100", "", "120", "140", "160", "180", "", ">200"]),
+    ],
+)
+@pytest.mark.parametrize("repeat", [1, 2])
+def test_histplot_flow_show_edge_ticks(bins, start, stop, expected, repeat):
+    h = hist.new.Reg(bins, start, stop).Double()
+    h.fill([start - 1, (start + stop) / 2, stop + 1])
+
+    fig, ax = plt.subplots()
+    for _ in range(repeat):
+        mh.histplot(h, ax=ax, flow="show", yerr=False)
+    assert [label.get_text() for label in ax.get_xticklabels()] == expected
+    ticks = ax.get_xticks()
+    assert (ticks[1], ticks[-2]) == (start, stop)
+    plt.close(fig)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_histplot_flow_hint_order(reverse):
+    # Regression: only the flow bins of the last histogram were hinted.
+    hists = [_flow_hist([-1, 1.5, 5]), _flow_hist([1.5])]
+    if reverse:
+        hists.reverse()
+
+    fig, ax = plt.subplots()
+    mh.histplot(hists, ax=ax, flow="hint", yerr=False)
+    assert len(ax.collections) == 2
+    plt.close(fig)
+
+
+def test_histplot_flow_hint_once():
+    # Regression: each call drew the markers again, on top of the previous ones.
+    both, wider = _flow_hist([-1, 1.5, 5]), hist.new.Reg(3, 0, 4).Double()
+    wider.fill([-1, 5])
+
+    fig, ax = plt.subplots()
+    for _ in range(2):
+        mh.histplot(both, ax=ax, flow="hint", yerr=False, histtype="errorbar")
+    mh.histplot(wider, ax=ax, flow="hint", yerr=False)
+    positions = [marker.get_offsets()[0, 0] for marker in ax.collections]
+    # The histograms only share their underflow edge
+    assert positions == [0, 3, 4]
+    plt.close(fig)
+
+
+def test_get_plottables_negative_flow():
+    # Regression: negative flow bins were dropped.
+    h = _flow_hist([-1, 0.5, 1.5, 2.5, 5], [-2, 3, 3, 3, -1])
+
+    (shown,), (flow_bins, underflow, overflow) = mh.get_plottables(h, flow="show")
+    np.testing.assert_allclose(shown.values(), [-2, 3, 3, 3, -1])
+    np.testing.assert_allclose(shown.variances(), [4, 9, 9, 9, 1])
+    np.testing.assert_allclose(flow_bins, [-1, 0, 1, 2, 3, 4])
+    assert (underflow, overflow) == (-2, -1)
+
+    (summed,), _ = mh.get_plottables(h, flow="sum")
+    np.testing.assert_allclose(summed.values(), [1, 3, 2])
+    np.testing.assert_allclose(summed.variances(), [13, 9, 10])
+
+
+def test_comparison_flow_sum_negative():
+    # Regression: negative flow bins were dropped.
+    h1 = _flow_hist([-1, 0.5, 1.5, 2.5], [-2, 4, 4, 4])
+    h2 = _flow_hist([0.5, 1.5, 2.5], 2.0)
+
+    fig, ax = plt.subplots()
+    mh.comp.comparison(h1, h2, ax=ax, flow="sum")
+    np.testing.assert_allclose(ax.containers[0].lines[0].get_ydata(), [1, 2, 2])
+    plt.close(fig)
+
+
+@pytest.mark.parametrize("comparison", ["ratio", "difference", "relative_difference"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_comparison_flow_show_poisson(comparison, reverse):
+    # Regression: crashed if the comparison of the flow bins was zero or negative.
+    h1 = _flow_hist([0.5, 1.5, 2.5, 5])
+    h2 = _flow_hist([-1, 0.5, 1.5, 2.5, 5])
+    if reverse:
+        h1, h2 = h2, h1
+
+    fig, ax = plt.subplots()
+    mh.comp.comparison(
+        h1, h2, ax=ax, comparison=comparison, h1_w2method="poisson", flow="show"
+    )
+    plt.close(fig)
+
+
+def test_data_model_flow_show():
+    # Regression: crashed if the components did not have the same flow bins.
+    both, none = _flow_hist([-1, 0.5, 1.5, 2.5, 5]), _flow_hist([0.5, 1.5, 2.5])
+
+    fig, _, _ = mh.comp.data_model(none, stacked_components=[both, none], flow="show")
+    plt.close(fig)
+
+
 @pytest.mark.mpl_image_compare(style="default")
 def test_hist2dplot_hist_all_flow_show():
     flow_opts = [list(p) for p in itertools.product([True, False], repeat=4)]
