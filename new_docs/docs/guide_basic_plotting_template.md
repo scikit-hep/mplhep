@@ -565,7 +565,7 @@ Blind a region by specifying physical values (coordinates) on the x-axis:
 
 #### Index-Based Blinding
 
-Blind specific bins by their index:
+Blind specific bins by their index, starting from 0. Negative integers count from the last bin.
 
 {{TABS_START}}
 {{TAB_HEADER}}

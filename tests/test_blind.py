@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hist
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
@@ -240,6 +241,16 @@ class TestResolveBlindMask:
         expected[3] = False
         np.testing.assert_array_equal(mask, expected)
 
+    @pytest.mark.parametrize(
+        ("blind", "hidden"),
+        [(-1, [9]), (-2, [8]), (-10, [0]), ([0, -1], [0, 9]), (-11, []), (10, [])],
+    )
+    def test_negative_int(self, blind, hidden):
+        """A negative integer counts from the last bin."""
+        # Regression: -1 did not hide anything.
+        mask = _resolve_blind_mask(blind, self.edges)
+        np.testing.assert_array_equal(np.flatnonzero(~mask), hidden)
+
     def test_list_of_ints(self):
         """A list of ints blinds those specific bins."""
         mask = _resolve_blind_mask([2, 5, 7], self.edges)
@@ -375,6 +386,55 @@ class TestHistplotBlind:
     def test_blind_mixed_list(self):
         fig, ax = plt.subplots()
         mh.histplot(self.values, self.edges, ax=ax, blind=[0, (50, 70), "8:10"])
+        plt.close(fig)
+
+
+class TestBlindFlow:
+    """Bin indices do not count the flow bins, so they mean the same with flow="show"."""
+
+    flow_edges = np.arange(-1, 7)  # underflow, 5 bins, overflow
+
+    @pytest.mark.parametrize(
+        ("blind", "hidden"),
+        [
+            # hidden: position in [underflow, 0, 1, 2, 3, 4, overflow]
+            (0, [1]),
+            (2, [3]),
+            ([0, 4], [1, 5]),
+            (-1, [5]),
+            (-2, [4]),
+            ("1:3", [2, 3]),
+            (slice(-2, -1), [4]),
+            (slice(-9, 2), [1, 2]),
+            # open-ended: the flow bin is also hidden
+            (":2", [0, 1, 2]),
+            ("3:", [4, 5, 6]),
+            # value-based
+            ((2, 4), [3, 4]),
+            ("2j:", [3, 4, 5, 6]),
+            # mixed
+            ("1:4j", [2, 3, 4]),
+            ("1j:4", [2, 3, 4]),
+        ],
+    )
+    def test_mask(self, blind, hidden):
+        mask = _resolve_blind_mask(
+            blind, self.flow_edges, underflow=True, overflow=True
+        )
+        np.testing.assert_array_equal(np.flatnonzero(~mask), hidden)
+
+    @pytest.mark.parametrize("flow", ["show", "hint", "sum", "none"])
+    @pytest.mark.parametrize("data", [[-1], [9], [-1, 9], []])
+    @pytest.mark.parametrize(("blind", "hidden"), [(2, 2), (-1, 4), (-2, 3)])
+    def test_histplot(self, flow, data, blind, hidden):
+        # Regression: with flow="show", the bin before was hidden instead.
+        h = hist.Hist(hist.axis.Regular(5, 0, 5))
+        h.fill([*data, 0.5, 1.5, 2.5, 3.5, 4.5])
+
+        fig, ax = plt.subplots()
+        (artist,) = mh.histplot(h, ax=ax, blind=blind, flow=flow)
+        stairs = artist.stairs.get_data()
+        np.testing.assert_allclose(stairs.edges[:-1][np.isnan(stairs.values)], [hidden])
         plt.close(fig)
 
 

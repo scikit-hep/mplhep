@@ -191,6 +191,63 @@ def _process_histogram_parts(
     return _process_histogram_parts_iter((H,), *bins)  # type: ignore[arg-type]
 
 
+def _get_flow_content(h):
+    """
+    Read the content of the flow bins of a 1D histogram.
+
+    Parameters
+    ----------
+    h : object
+        1D histogram following the PlottableHistogram protocol.
+
+    Returns
+    -------
+    (underflow, overflow, underflow_variance, overflow_variance) : tuple
+        Content of the flow bins, 0 for what the histogram does not have.
+    """
+    has_variances = h.variances() is not None
+    underflow, overflow = 0.0, 0.0
+    underflowv, overflowv = 0.0, 0.0
+    # EnhancedPlottableHistogram already has flow bins stored
+    if isinstance(h, EnhancedPlottableHistogram):
+        if h._underflow is not None:
+            underflow = h._underflow
+            if has_variances and h._underflow_var is not None:
+                underflowv = h._underflow_var
+        if h._overflow is not None:
+            overflow = h._overflow
+            if has_variances and h._overflow_var is not None:
+                overflowv = h._overflow_var
+    # One sided flow bins - hist (uproot hist does not have the over- or underflow traits)
+    elif (
+        hasattr(h, "axes")
+        and (traits := getattr(h.axes[0], "traits", None)) is not None
+        and hasattr(traits, "underflow")
+        and hasattr(traits, "overflow")
+    ):
+        # Read scalars directly off the flow arrays; no whole-array copy
+        # is needed since only single endpoints are extracted.
+        values_flow = h.values(flow=True)
+        variances_flow = h.variances(flow=True) if has_variances else None
+        if traits.overflow:
+            overflow = values_flow[-1]
+            if variances_flow is not None:
+                overflowv = variances_flow[-1]
+        if traits.underflow:
+            underflow = values_flow[0]
+            if variances_flow is not None:
+                underflowv = variances_flow[0]
+    # Both flow bins exist - uproot
+    elif hasattr(h, "values") and "flow" in inspect.getfullargspec(h.values).args:
+        values_flow = h.values(flow=True)
+        if len(h.values()) + 2 == len(values_flow):  # easy case, both over/under
+            underflow, overflow = values_flow[0], values_flow[-1]
+            if has_variances:
+                variances_flow = h.variances(flow=True)
+                underflowv, overflowv = variances_flow[0], variances_flow[-1]
+    return underflow, overflow, underflowv, overflowv
+
+
 def _get_plottables(
     H,
     bins=None,
@@ -254,64 +311,42 @@ def _get_plottables(
     plottables : list of EnhancedPlottableHistogram
         Processed histogram objects ready for plotting.
     (flow_bins, underflow, overflow) : tuple
-        Flow bin information for handling underflow and overflow values.
+        Bin edges, including the flow bins if they are shown, and underflow and overflow
+        values, shared by all histograms. If there are several histograms, the values are
+        the ones furthest from 0, so they are 0 only if no histogram has any flow content.
     """
     plottables = []
-    flow_bins = np.copy(bins)
 
     hists = list(_process_histogram_parts(H, bins))
     final_bins, _ = _get_plottable_protocol_bins(hists[0].axes[0])
+    flow_bins = np.copy(final_bins)
+
+    # All histograms must get the same flow bins, so check all of them first
+    flow_contents = [_get_flow_content(h) for h in hists]
+    underflow = max((content[0] for content in flow_contents), key=abs)
+    overflow = max((content[1] for content in flow_contents), key=abs)
+    show_underflow = flow == "show" and underflow != 0.0
+    show_overflow = flow == "show" and overflow != 0.0
+    _flow_bin_size: float = np.max(
+        [0.05 * (final_bins[-1] - final_bins[0]), np.mean(np.diff(final_bins))]
+    )
+    if show_underflow:
+        flow_bins = np.r_[flow_bins[0] - _flow_bin_size, flow_bins]
+    if show_overflow:
+        flow_bins = np.r_[flow_bins, flow_bins[-1] + _flow_bin_size]
 
     if xoffsets is True:
-        widths = np.diff(final_bins)
+        widths = np.diff(flow_bins)
         sub_bin_width = widths / (len(hists) + 1)
         parsed_offsets = [sub_bin_width * (i + 1) for i in range(len(hists))]
         xoffsets = parsed_offsets
     else:
         xoffsets = [None] * len(hists)
-    for h, xoffset in zip(hists, xoffsets, strict=True):
+    for h, flow_content, xoffset in zip(hists, flow_contents, xoffsets, strict=True):
+        h_underflow, h_overflow, underflowv, overflowv = flow_content
         value, variance = np.copy(h.values()), h.variances()
         if has_variances := variance is not None:
             variance = np.copy(variance)
-        underflow, overflow = 0.0, 0.0
-        underflowv, overflowv = 0.0, 0.0
-        # EnhancedPlottableHistogram already has flow bins stored
-        if isinstance(h, EnhancedPlottableHistogram):
-            if h._underflow is not None:
-                underflow = h._underflow
-                if has_variances and h._underflow_var is not None:
-                    underflowv = h._underflow_var
-            if h._overflow is not None:
-                overflow = h._overflow
-                if has_variances and h._overflow_var is not None:
-                    overflowv = h._overflow_var
-        # One sided flow bins - hist (uproot hist does not have the over- or underflow traits)
-        elif (
-            hasattr(h, "axes")
-            and (traits := getattr(h.axes[0], "traits", None)) is not None
-            and hasattr(traits, "underflow")
-            and hasattr(traits, "overflow")
-        ):
-            # Read scalars directly off the flow arrays; no whole-array copy
-            # is needed since only single endpoints are extracted.
-            values_flow = h.values(flow=True)
-            variances_flow = h.variances(flow=True) if has_variances else None
-            if traits.overflow:
-                overflow = values_flow[-1]
-                if variances_flow is not None:
-                    overflowv = variances_flow[-1]
-            if traits.underflow:
-                underflow = values_flow[0]
-                if variances_flow is not None:
-                    underflowv = variances_flow[0]
-        # Both flow bins exist - uproot
-        elif hasattr(h, "values") and "flow" in inspect.getfullargspec(h.values).args:
-            values_flow = h.values(flow=True)
-            if len(h.values()) + 2 == len(values_flow):  # easy case, both over/under
-                underflow, overflow = values_flow[0], values_flow[-1]
-                if has_variances:
-                    variances_flow = h.variances(flow=True)
-                    underflowv, overflowv = variances_flow[0], variances_flow[-1]
 
         # Set plottables
         if flow == "hint":
@@ -321,25 +356,19 @@ def _get_plottables(
                     edges=final_bins,
                     variances=variance,
                     xoffsets=xoffset,
-                    underflow=underflow if underflow != 0.0 else None,
-                    overflow=overflow if overflow != 0.0 else None,
+                    underflow=h_underflow if h_underflow != 0.0 else None,
+                    overflow=h_overflow if h_overflow != 0.0 else None,
                     underflow_var=underflowv if underflowv != 0.0 else None,
                     overflow_var=overflowv if overflowv != 0.0 else None,
                 )
             )
         elif flow == "show":
-            _flow_bin_size: float = np.max(
-                [0.05 * (final_bins[-1] - final_bins[0]), np.mean(np.diff(final_bins))]
-            )
-            flow_bins = np.copy(final_bins)
-            if underflow > 0:
-                flow_bins = np.r_[flow_bins[0] - _flow_bin_size, flow_bins]
-                value = np.r_[underflow, value]
+            if show_underflow:
+                value = np.r_[h_underflow, value]
                 if has_variances:
                     variance = np.r_[underflowv, variance]
-            if overflow > 0:
-                flow_bins = np.r_[flow_bins, flow_bins[-1] + _flow_bin_size]
-                value = np.r_[value, overflow]
+            if show_overflow:
+                value = np.r_[value, h_overflow]
                 if has_variances:
                     variance = np.r_[variance, overflowv]
             plottables.append(
@@ -348,14 +377,11 @@ def _get_plottables(
                 )
             )
         elif flow == "sum":
-            if underflow > 0:
-                value[0] += underflow
-                if variance is not None:
-                    variance[0] += underflowv
-            if overflow > 0:
-                value[-1] += overflow
-                if variance is not None:
-                    variance[-1] += overflowv
+            value[0] += h_underflow
+            value[-1] += h_overflow
+            if variance is not None:
+                variance[0] += underflowv
+                variance[-1] += overflowv
             plottables.append(
                 EnhancedPlottableHistogram(
                     value, edges=final_bins, variances=variance, xoffsets=xoffset
@@ -386,8 +412,8 @@ def _get_plottables(
         msg = "Can only supply errors or w2"
         raise ValueError(msg)
 
-    _yerr_plottables(plottables, final_bins, yerr)
-    _norm_stack_plottables(plottables, final_bins, stack, density, binwnorm)
+    _yerr_plottables(plottables, flow_bins, yerr)
+    _norm_stack_plottables(plottables, flow_bins, stack, density, binwnorm)
 
     return plottables, (flow_bins, underflow, overflow)
 
