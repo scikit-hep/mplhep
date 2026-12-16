@@ -244,11 +244,11 @@ def comparison(
         for hp in (h1_plottable, h2_plottable):
             vals = np.copy(hp.values())
             var = np.copy(hp.variances()) if hp.variances() is not None else None
-            if hp._underflow is not None and hp._underflow > 0:
+            if hp._underflow is not None:
                 vals[0] += hp._underflow
                 if var is not None and hp._underflow_var is not None:
                     var[0] += hp._underflow_var
-            if hp._overflow is not None and hp._overflow > 0:
+            if hp._overflow is not None:
                 vals[-1] += hp._overflow
                 if var is not None and hp._overflow_var is not None:
                     var[-1] += hp._overflow_var
@@ -342,14 +342,15 @@ def comparison(
             overflow=overflow_comp,
         )
         # Build yerr arrays that will be extended for flow bins so that
-        # histplot(..., flow="show") doesn't hit a shape mismatch.
+        # histplot(..., flow="show") doesn't hit a shape mismatch. Like there,
+        # a flow bin with no content is not shown.
         yerr_lo = np.copy(comparison_plottable.yerr_lo)
         yerr_hi = np.copy(comparison_plottable.yerr_hi)
         if flow == "show":
-            if underflow_comp is not None:
+            if underflow_comp is not None and underflow_comp != 0.0:
                 yerr_lo = np.r_[0.0, yerr_lo]
                 yerr_hi = np.r_[0.0, yerr_hi]
-            if overflow_comp is not None:
+            if overflow_comp is not None and overflow_comp != 0.0:
                 yerr_lo = np.r_[yerr_lo, 0.0]
                 yerr_hi = np.r_[yerr_hi, 0.0]
         histplot_kwargs.setdefault("yerr", [yerr_lo, yerr_hi])
