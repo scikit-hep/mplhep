@@ -357,7 +357,21 @@ def get_asymmetry(h1, h2):
             np.zeros_like(asymmetry_values),
         )
 
-    asymmetry_variances = get_ratio_variances(hist_diff, hist_sum)
+    # h1 - h2 and h1 + h2 are correlated, so propagate the uncertainties of
+    # h1 and h2 rather than treating the difference and sum as independent.
+    h1_values, h2_values = h1_plottable.values(), h2_plottable.values()
+    sum_values = hist_sum.values()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        asymmetry_variances = np.where(
+            sum_values != 0,
+            4
+            * (
+                h2_values**2 * h1_plottable.variances()
+                + h1_values**2 * h2_plottable.variances()
+            )
+            / sum_values**4,
+            np.nan,
+        )
 
     return (
         asymmetry_values,
