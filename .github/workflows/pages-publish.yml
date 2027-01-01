@@ -45,7 +45,7 @@ jobs:
           echo "$(find _gh-pages -type f | wc -l) files, $(du -sh _gh-pages | cut -f1)."
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v5.0.0
+        uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: _gh-pages
 
